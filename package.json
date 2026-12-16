@@ -1,6 +1,6 @@
 {
   "name": "opencode-openrouter-media",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "OpenCode V2 plugin that lets OpenRouter video/audio models perceive media attached via @ or mentioned by filename, by injecting native video_url/input_audio parts in-process.",
   "license": "MIT",
   "type": "module",

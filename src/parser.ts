@@ -11,21 +11,24 @@ import {
 } from "./media.js"
 
 const EXT_NAMES = SUPPORTED_EXT_LIST.map((e) => e.slice(1)).join("|")
-export const EXT_RE = new RegExp(`\\.(${EXT_NAMES})\\b`, "gi")
+// Lookahead instead of `\b`: `\b` is ASCII-only, so an extension glued to
+// a Cyrillic word (`.mp4пожалуйста`) wrongly counted as a boundary, while
+// a closing quote after the extension must still match (not a letter).
+export const EXT_RE = new RegExp(`\\.(${EXT_NAMES})(?![\\p{L}\\p{N}_])`, "giu")
 const EXT_AT_END_RE = new RegExp(`\\.(${EXT_NAMES})(?:[?#].*)?$`, "i")
 
 // NOTE: ':' is intentionally NOT a boundary — it would cut Windows
 // drive letters ("C:\...") during the leftward scan. Sentence colons
 // are handled by suffix-trimming candidates instead.
 const BOUNDARY = new Set([
-  '"', "'", "`", "«", "»", "\n", "\r", ",", ";", "!", "?", "(", ")", "[", "]", "{", "}", "<", ">",
+  '"', "'", "`", "«", "»", "“", "”", "‘", "’", "\n", "\r", ",", ";", "!", "?", "(", ")", "[", "]", "{", "}", "<", ">",
 ])
 
 export function cleanCandidate(raw: string): string {
   return raw
     .trim()
     .replace(/^@/, "")
-    .replace(/^["'`«]+|["'`».,!?;:]+$/g, "")
+    .replace(/^["'`«“”‘’]+|["'`»“”‘’.,!?;:]+$/g, "")
     .trim()
 }
 
@@ -53,11 +56,14 @@ export function resolveMedia(raw: string, bases: string[]): string | null {
 export function extractTextCandidates(text: string): string[] {
   const candidates: string[] = []
 
-  const quoted = /"([^"\r\n]+)"|'([^'\r\n]+)'|«([^»]+)»|`([^`\r\n]+)`/g
+  // Quoted segments first: Explorer's "Copy as path" wraps Windows paths
+  // in double quotes (`"C:\...\clip.mp4"`); also accept '...', `...`,
+  // «...» and curly quotes, with or without spaces inside the path.
+  const quoted = /"([^"\r\n]+)"|'([^'\r\n]+)'|«([^»]+)»|`([^`\r\n]+)`|“([^”\r\n]+)”|‘([^’\r\n]+)’/g
   let q: RegExpExecArray | null
   while ((q = quoted.exec(text)) !== null) {
-    const segment = (q[1] || q[2] || q[3] || q[4] || "").trim()
-    if (EXT_AT_END_RE.test(segment)) candidates.push(segment)
+    const segment = cleanCandidate(q[1] || q[2] || q[3] || q[4] || q[5] || q[6] || "")
+    if (segment && EXT_AT_END_RE.test(segment)) candidates.push(segment)
   }
 
   EXT_RE.lastIndex = 0
@@ -96,7 +102,9 @@ function safeDecode(s: string): string {
 
 /** Convert a prompt attachment uri (file://, plain path) to a fs path. */
 export function uriToPath(uri: string, bases: string[]): string | null {
-  const trimmed = uri.trim()
+  // Unquote first: a locator copied as `"C:\...\clip.mp4"` (or a quoted
+  // `file://` uri) must not be resolved as a relative path under a base.
+  const trimmed = cleanCandidate(uri)
   if (!trimmed || /^data:/i.test(trimmed)) return null
   if (/^[a-z][a-z0-9+.-]*:\/\//i.test(trimmed) && !/^file:\/\//i.test(trimmed)) {
     return null // remote http(s) uri — not a local file we can read
@@ -169,7 +177,7 @@ export function extractAttachedMedia(
   let fallback: AttachedMedia | null = null
   for (const s of strings) {
     if (/^data:/i.test(s.trim())) continue // handled by the inline loop above
-    const ext = extFromString(s) ?? extFromMime(item?.mime)
+    const ext = extFromString(cleanCandidate(s)) ?? extFromMime(item?.mime)
     if (!ext || !isSupportedExt(ext)) continue
 
     const candidates: string[] = []

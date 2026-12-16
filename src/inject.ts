@@ -8,7 +8,7 @@ import {
   partFromBase64,
   type AttachedMedia,
 } from "./media.js"
-import { findMediaFiles, parseDataUri, resolveMedia, uriToPath } from "./parser.js"
+import { cleanCandidate, findMediaFiles, parseDataUri, resolveMedia, uriToPath } from "./parser.js"
 
 export interface InjectOptions {
   maxBytes: number
@@ -86,9 +86,12 @@ export function rawPartMediaRef(part: any, bases: string[]): AttachedMedia | nul
   const ext = rawPartMediaExt(part)
   if (!ext) return null
   const f = part.file && typeof part.file === "object" ? part.file : part
-  const nameCandidates: string[] = [f.filename, f.name, part.filename, part.name].filter(
-    (v): v is string => typeof v === "string" && v.length > 0,
-  )
+  const nameCandidates: string[] = [f.filename, f.name, part.filename, part.name]
+    .filter((v): v is string => typeof v === "string" && v.length > 0)
+    // Unquote: a filename carried as `"C:\...\clip.mp4"` (Copy as path)
+    // must resolve as that path, not as a quoted relative name.
+    .map((n) => cleanCandidate(n))
+    .filter(Boolean)
   const name =
     nameCandidates.find((n) => extFromString(n)) ?? nameCandidates[0] ?? `attachment${ext}`
 
@@ -105,8 +108,9 @@ export function rawPartMediaRef(part: any, bases: string[]): AttachedMedia | nul
   // Locators (url/file_data) before display names: a filename is usually
   // just a basename and must not shadow the part's real file:// url.
   const pathCandidates = [...dataStrs, ...nameCandidates]
-  for (const candidate of pathCandidates) {
-    if (/^data:/i.test(candidate) || /^https?:\/\//i.test(candidate)) continue
+  for (const rawCandidate of pathCandidates) {
+    const candidate = cleanCandidate(rawCandidate)
+    if (!candidate || /^data:/i.test(candidate) || /^https?:\/\//i.test(candidate)) continue
     let resolved: string | null = null
     if (/^file:/i.test(candidate)) {
       const p = uriToPath(candidate, bases)

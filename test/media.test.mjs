@@ -36,6 +36,70 @@ test("findMediaFiles resolves quoted, relative and absolute paths", () => {
   assert.deepEqual(findMediaFiles("тут нет медиа", [dir]), [])
 })
 
+test("extractTextCandidates finds quoted Windows paths (Copy as path)", () => {
+  // Explorer's "Copy as path" wraps the path in double quotes; the opening
+  // quote sits right before the drive letter and the closing quote right
+  // after the extension — both boundary conditions must not lose the path.
+  const win = String.raw`C:\Users\HamonCoffee\Videos\clip.mp4`
+  assert.ok(
+    extractTextCandidates(
+      String.raw`посмотри это видео "C:\Users\HamonCoffee\Videos\clip.mp4" пожалуйста по братски`,
+    ).includes(win),
+  )
+  assert.ok(extractTextCandidates(`посмотри '${win}' пожалуйста`).includes(win))
+  assert.ok(extractTextCandidates("посмотри `" + win + "` пожалуйста").includes(win))
+  const rec = String.raw`F:\opencode-projects\hamon-mcp-idk\Запись 2026-12-16 062945.mp4`
+  assert.ok(extractTextCandidates(`"${rec}"`).includes(rec))
+  // Relative quoted paths keep their backslashes / dot-slash intact.
+  assert.ok(extractTextCandidates(String.raw`глянь "dir\my video.mp4"`).includes(String.raw`dir\my video.mp4`))
+  assert.ok(extractTextCandidates(String.raw`глянь "./clip.mp4"`).includes("./clip.mp4"))
+})
+
+test("findMediaFiles resolves quoted absolute and relative Windows-style paths", () => {
+  const dir = tmpDir()
+  const clip = writeFile(dir, "clip.mp4")
+  const rec = writeFile(dir, "Запись 2026-12-16 062945.mp4")
+  fs.mkdirSync(path.join(dir, "sub"))
+  const sub = writeFile(path.join(dir, "sub"), "my video.mp4")
+  // Double-quoted, no spaces inside, embedded in Russian prose.
+  assert.deepEqual(findMediaFiles(`посмотри это видео "${clip}" пожалуйста по братски`, [dir]), [clip])
+  // Double-quoted, spaces + Cyrillic in the filename.
+  assert.deepEqual(findMediaFiles(`"${rec}"`, [dir]), [rec])
+  // Single-quoted and backtick-quoted.
+  assert.deepEqual(findMediaFiles(`глянь '${clip}'`, [dir]), [clip])
+  assert.deepEqual(findMediaFiles("глянь `" + clip + "`", [dir]), [clip])
+  // Relative quoted paths resolve against the base directory.
+  assert.deepEqual(findMediaFiles(String.raw`глянь "sub\my video.mp4"`, [dir]), [sub])
+  assert.deepEqual(findMediaFiles(String.raw`глянь "./clip.mp4"`, [dir]), [clip])
+})
+
+test("quoted attachment uri / filename survives ext detection (Copy as path regression)", () => {
+  // Regression: extFromString('"C:\\...\\clip.mp4"') was null (trailing
+  // quote broke the end anchor), so a quoted uri was rejected by the
+  // prompt hook and a quoted filename could not be harvested from a raw
+  // file part without a mime type — while the unquoted path worked.
+  const dir = tmpDir()
+  const f = writeFile(dir, "clip.mp4")
+  const quoted = extractAttachedMedia({ uri: `"${f}"` }, [dir], MAX)
+  assert.equal(quoted.isMedia, true)
+  assert.equal(quoted.ref?.path, f)
+
+  const part = { type: "file", file: { filename: `"${f}"` } }
+  assert.deepEqual(rawPartMediaRef(part, [dir]), { path: f, name: "clip.mp4", ext: ".mp4" })
+})
+
+test("injectMedia injects a double-quoted Windows path mention", async () => {
+  const dir = tmpDir()
+  const f = writeFile(dir, "clip.mp4")
+  const body = {
+    messages: [
+      { role: "user", content: `посмотри это видео "${f}" пожалуйста по братски` },
+    ],
+  }
+  assert.equal(await injectMedia(body, [dir], [], { maxBytes: MAX }), true)
+  assert.equal(body.messages[0].content.filter((p) => p.type === "video_url").length, 1)
+})
+
 test("extractAttachedMedia handles data URIs and file URIs, rejects text files", () => {
   const dir = tmpDir()
   const wav = Buffer.from("RIFFfake").toString("base64")

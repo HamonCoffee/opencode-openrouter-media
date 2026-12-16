@@ -83,7 +83,15 @@ const EXT_AT_END_RE = /\.(mp4|mov|webm|mkv|avi|mpeg|mpg|mp3|wav|ogg|m4a|flac|aac
 
 export function extFromString(value: unknown): string | null {
   if (typeof value !== "string") return null
-  const m = value.trim().match(EXT_AT_END_RE)
+  // Tolerate wrapping quotes (Windows Explorer "Copy as path":
+  // `"C:\...\clip.mp4"`) and trailing sentence punctuation — the `$`
+  // anchor in EXT_AT_END_RE would otherwise miss a quoted extension.
+  const cleaned = value
+    .trim()
+    .replace(/^["'`“”‘’«]+/, "")
+    .replace(/["'`“”‘’».,!?;:]+$/, "")
+    .trim()
+  const m = cleaned.match(EXT_AT_END_RE)
   return m ? `.${(m[1] as string).toLowerCase()}` : null
 }
 

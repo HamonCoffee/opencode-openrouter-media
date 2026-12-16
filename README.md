@@ -1,6 +1,7 @@
 # opencode-openrouter-media
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
+[![npm](https://img.shields.io/npm/v/opencode-openrouter-media)](https://www.npmjs.com/package/opencode-openrouter-media)
 [![OpenCode V2](https://img.shields.io/badge/OpenCode-V2-blue)](https://opencode.ai)
 [![Node.js >=22](https://img.shields.io/badge/Node.js-%3E%3D22-green)](https://nodejs.org)
 [![TypeScript](https://img.shields.io/badge/TypeScript-%5E5.9-3178c6)](https://www.typescriptlang.org)
@@ -63,26 +64,15 @@ directly — no frame sampling, no intermediary retelling, no extra process.
 
 ### Installation
 
-Install **from GitHub** (recommended for now — the npm package is not
-published yet):
-
-```bash
-git clone https://github.com/HamonCoffee/opencode-openrouter-media.git
-cd opencode-openrouter-media
-npm install
-npm run build
-```
-
-Then add the plugin **once** to your global OpenCode config —
-`~/.config/opencode/opencode.jsonc` on Linux/macOS,
-`%USERPROFILE%\.config\opencode\opencode.jsonc` on Windows — pointing at
-your local clone:
+Install **from npm** — add the plugin **once** to your global OpenCode
+config — `~/.config/opencode/opencode.jsonc` on Linux/macOS,
+`%USERPROFILE%\.config\opencode\opencode.jsonc` on Windows:
 
 ```jsonc
 {
   "$schema": "https://opencode.ai/config.json",
   "plugins": [
-    { "package": "file:///path/to/opencode-openrouter-media", "options": { "maxBytes": 20971520 } }
+    { "package": "opencode-openrouter-media", "options": { "maxBytes": 20971520 } }
   ]
 }
 ```
@@ -91,13 +81,20 @@ Then reload/restart OpenCode and select any OpenRouter model that accepts
 video or audio input via `/models` (the plugin advertises those inputs
 automatically).
 
-**npm (coming soon):** once published, a one-liner will be enough:
+**From GitHub sources** (development or offline use):
+
+```bash
+git clone https://github.com/HamonCoffee/opencode-openrouter-media.git
+cd opencode-openrouter-media
+npm install
+npm run build
+```
 
 ```jsonc
 {
   "$schema": "https://opencode.ai/config.json",
   "plugins": [
-    { "package": "opencode-openrouter-media", "options": { "maxBytes": 20971520 } }
+    { "package": "file:///path/to/opencode-openrouter-media", "options": { "maxBytes": 20971520 } }
   ]
 }
 ```
@@ -258,26 +255,15 @@ OpenCode (кадры/блобы) и подмешивает нативные бл
 
 ### Установка
 
-Устанавливайте **с GitHub** (рекомендуемый способ на сейчас — npm-пакет
-пока не опубликован):
-
-```bash
-git clone https://github.com/HamonCoffee/opencode-openrouter-media.git
-cd opencode-openrouter-media
-npm install
-npm run build
-```
-
-Затем добавьте плагин **один раз** в глобальный конфиг OpenCode —
-`~/.config/opencode/opencode.jsonc` в Linux/macOS,
-`%USERPROFILE%\.config\opencode\opencode.jsonc` в Windows, — указав путь
-к вашему локальному клону:
+Устанавливайте **из npm** — добавьте плагин **один раз** в глобальный
+конфиг OpenCode — `~/.config/opencode/opencode.jsonc` в Linux/macOS,
+`%USERPROFILE%\.config\opencode\opencode.jsonc` в Windows:
 
 ```jsonc
 {
   "$schema": "https://opencode.ai/config.json",
   "plugins": [
-    { "package": "file:///path/to/opencode-openrouter-media", "options": { "maxBytes": 20971520 } }
+    { "package": "opencode-openrouter-media", "options": { "maxBytes": 20971520 } }
   ]
 }
 ```
@@ -286,13 +272,20 @@ npm run build
 любую модель OpenRouter, принимающую видео или аудио (плагин сам
 проставит ей эти входы).
 
-**npm (скоро):** после публикации хватит одной строки:
+**Из исходников на GitHub** (для разработки или офлайн-использования):
+
+```bash
+git clone https://github.com/HamonCoffee/opencode-openrouter-media.git
+cd opencode-openrouter-media
+npm install
+npm run build
+```
 
 ```jsonc
 {
   "$schema": "https://opencode.ai/config.json",
   "plugins": [
-    { "package": "opencode-openrouter-media", "options": { "maxBytes": 20971520 } }
+    { "package": "file:///path/to/opencode-openrouter-media", "options": { "maxBytes": 20971520 } }
   ]
 }
 ```

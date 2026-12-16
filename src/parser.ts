@@ -132,10 +132,14 @@ export function extractAttachedMedia(
   bases: string[],
   maxBytes: number,
 ): { ref: AttachedMedia | null; isMedia: boolean } {
+  // Locators (`uri` / `source.uri`) come before the display `name`: a name
+  // is usually just a basename, which resolves against the wrong base
+  // directory when the attached file lives elsewhere — and must never
+  // shadow the real file:// uri that points at it.
   const strings: string[] = [
-    item?.name,
     item?.uri,
     item?.source?.uri,
+    item?.name,
     item?.mention?.text,
     item?.description,
   ].filter((v): v is string => typeof v === "string" && v.length > 0)
@@ -155,14 +159,32 @@ export function extractAttachedMedia(
     return { ref: { dataB64: parsed.b64, name, ext }, isMedia: true }
   }
 
-  // Filesystem attachment.
+  // Filesystem attachment. Try every candidate string (locators first); a
+  // candidate only wins when it resolves to a real file (checked against
+  // ALL bases, not just bases[0]). A path that does not exist here must
+  // not shadow a later candidate that does — e.g. `name` is a basename
+  // resolved under the project root while `uri` is the real file:// path
+  // somewhere else. The first plausible-but-missing path is remembered
+  // only as a fail-open fallback (the http hook then fails per file).
+  let fallback: AttachedMedia | null = null
   for (const s of strings) {
-    const p = uriToPath(s, bases)
-    if (!p) continue
-    const ext = extFromString(p) ?? extFromString(s) ?? extFromMime(item?.mime)
+    if (/^data:/i.test(s.trim())) continue // handled by the inline loop above
+    const ext = extFromString(s) ?? extFromMime(item?.mime)
     if (!ext || !isSupportedExt(ext)) continue
-    try {
-      const stat = fs.statSync(p)
+
+    const candidates: string[] = []
+    const resolved = resolveMedia(s, bases)
+    if (resolved) candidates.push(resolved)
+    const byUri = uriToPath(s, bases)
+    if (byUri && !candidates.includes(byUri)) candidates.push(byUri)
+
+    for (const p of candidates) {
+      let stat: fs.Stats
+      try {
+        stat = fs.statSync(p)
+      } catch {
+        continue
+      }
       if (!stat.isFile()) continue
       if (stat.size > maxBytes) {
         console.error(
@@ -170,11 +192,20 @@ export function extractAttachedMedia(
         )
         return { ref: null, isMedia: true }
       }
-    } catch {
-      // Not readable here; keep the ref, the http hook fails open per file.
+      return {
+        ref: { path: p, name: path.basename(p), ext: extFromString(p) ?? ext },
+        isMedia: true,
+      }
     }
-    return { ref: { path: p, name: path.basename(p), ext }, isMedia: true }
+
+    if (!fallback && candidates[0]) {
+      fallback = {
+        path: candidates[0],
+        name: path.basename(candidates[0]),
+        ext: extFromString(candidates[0]) ?? ext,
+      }
+    }
   }
 
-  return { ref: null, isMedia: false }
+  return fallback ? { ref: fallback, isMedia: true } : { ref: null, isMedia: false }
 }

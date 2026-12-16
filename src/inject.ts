@@ -8,7 +8,7 @@ import {
   partFromBase64,
   type AttachedMedia,
 } from "./media.js"
-import { findMediaFiles, parseDataUri } from "./parser.js"
+import { findMediaFiles, parseDataUri, resolveMedia, uriToPath } from "./parser.js"
 
 export interface InjectOptions {
   maxBytes: number
@@ -73,6 +73,58 @@ export function rawPartMediaExt(part: any): string | null {
   return ext && isSupportedExt(ext) ? ext : null
 }
 
+/**
+ * Recover a readable media source from a raw outgoing media part that is
+ * about to be stripped, when possible. This is the safety net for cases
+ * where the prompt hook did not capture the attachment (e.g. OpenCode
+ * resolved a bare path in the text into a file part after prompt
+ * admission): without it the part would simply be deleted and the video
+ * or audio would never reach the model. Inline data: URIs are reused
+ * verbatim; filename/path-shaped values are resolved against `bases`.
+ */
+export function rawPartMediaRef(part: any, bases: string[]): AttachedMedia | null {
+  const ext = rawPartMediaExt(part)
+  if (!ext) return null
+  const f = part.file && typeof part.file === "object" ? part.file : part
+  const nameCandidates: string[] = [f.filename, f.name, part.filename, part.name].filter(
+    (v): v is string => typeof v === "string" && v.length > 0,
+  )
+  const name =
+    nameCandidates.find((n) => extFromString(n)) ?? nameCandidates[0] ?? `attachment${ext}`
+
+  const dataStrs: string[] = [f.file_data, f.data, f.url, part.url].filter(
+    (v): v is string => typeof v === "string",
+  )
+  for (const d of dataStrs) {
+    const parsed = parseDataUri(d)
+    if (!parsed) continue
+    const dataExt = extFromMime(parsed.mime)
+    if (dataExt && isSupportedExt(dataExt)) return { dataB64: parsed.b64, name, ext: dataExt }
+  }
+
+  // Locators (url/file_data) before display names: a filename is usually
+  // just a basename and must not shadow the part's real file:// url.
+  const pathCandidates = [...dataStrs, ...nameCandidates]
+  for (const candidate of pathCandidates) {
+    if (/^data:/i.test(candidate) || /^https?:\/\//i.test(candidate)) continue
+    let resolved: string | null = null
+    if (/^file:/i.test(candidate)) {
+      const p = uriToPath(candidate, bases)
+      resolved = p && fs.existsSync(p) ? p : null
+    } else {
+      resolved = resolveMedia(candidate, bases)
+    }
+    if (resolved) {
+      return {
+        path: resolved,
+        name: path.basename(resolved),
+        ext: path.extname(resolved).toLowerCase() || ext,
+      }
+    }
+  }
+  return null
+}
+
 /** Exact-content dedupe: is this precise media part already present? */
 export function hasExactPart(parts: any[], candidate: any): boolean {
   if (candidate?.type === "video_url") {
@@ -123,6 +175,16 @@ export async function injectMedia(
 
   let changed = false
 
+  // Harvest recoverable sources from raw media parts BEFORE stripping:
+  // if the prompt hook missed an attachment, its filename/data in the
+  // outgoing part is the last place the media can still be recovered.
+  const harvested: AttachedMedia[] = []
+  for (const p of parts) {
+    if (!rawPartMediaExt(p)) continue
+    const ref = rawPartMediaRef(p, bases)
+    if (ref) harvested.push(ref)
+  }
+
   // Strip raw media file parts (OpenCode's blob/frame serialization).
   const filtered = parts.filter((p: any) => !rawPartMediaExt(p))
   if (filtered.length !== parts.length) changed = true
@@ -133,18 +195,35 @@ export async function injectMedia(
     .map((p: any) => p.text || "")
     .join("\n")
 
-  const sources: AttachedMedia[] = [...attached]
-  const seenPaths = new Set(attached.map((r) => r.path).filter(Boolean) as string[])
+  const sources: AttachedMedia[] = []
+  const seenPaths = new Set<string>()
+  const seenData = new Set<string>()
+  const addSource = (ref: AttachedMedia) => {
+    const pathKey = ref.path ? path.resolve(ref.path) : null
+    if (pathKey && seenPaths.has(pathKey)) return
+    if (ref.dataB64 && seenData.has(ref.dataB64)) return
+    if (pathKey) seenPaths.add(pathKey)
+    if (ref.path) seenPaths.add(ref.path)
+    if (ref.dataB64) seenData.add(ref.dataB64)
+    sources.push(ref)
+  }
+  for (const ref of attached) addSource(ref)
+  for (const ref of harvested) {
+    // A harvested ref for a part the prompt hook already captured is the
+    // same logical attachment (same filename/ext): the attached ref is
+    // authoritative, and hasExactPart below still guards identical bytes.
+    const alreadyCaptured = attached.some(
+      (a) => a.ext === ref.ext && a.name.toLowerCase() === ref.name.toLowerCase(),
+    )
+    if (!alreadyCaptured) addSource(ref)
+  }
   if (text) {
     for (const filePath of findMediaFiles(text, bases)) {
-      const resolved = path.resolve(filePath)
-      if (!seenPaths.has(resolved) && !seenPaths.has(filePath)) {
-        sources.push({
-          path: filePath,
-          name: path.basename(filePath),
-          ext: path.extname(filePath).toLowerCase(),
-        })
-      }
+      addSource({
+        path: filePath,
+        name: path.basename(filePath),
+        ext: path.extname(filePath).toLowerCase(),
+      })
     }
   }
   if (!sources.length) {

@@ -7,7 +7,7 @@ import { test } from "node:test"
 import { parseMediaModels, readCache, writeCache } from "../dist/catalog.js"
 import { DeliveryTracker, messageSignature } from "../dist/delivery.js"
 import { VIDEO_ATTEMPTS, ffmpegVideoArgs } from "../dist/ffmpeg.js"
-import { hasExactPart, injectMedia, rawPartMediaExt } from "../dist/inject.js"
+import { hasExactPart, injectMedia, rawPartMediaExt, rawPartMediaRef } from "../dist/inject.js"
 import { extractAttachedMedia, extractTextCandidates, findMediaFiles } from "../dist/parser.js"
 
 const MAX = 20 * 1024 * 1024
@@ -56,6 +56,48 @@ test("extractAttachedMedia handles data URIs and file URIs, rejects text files",
 
   const txt = extractAttachedMedia({ uri: "file:///tmp/notes.txt", name: "notes.txt" }, [dir], MAX)
   assert.equal(txt.isMedia, false)
+})
+
+test("extractAttachedMedia prefers the file uri over a basename name", () => {
+  // Regression: `name` is a basename resolved against bases[0]; when the
+  // attached file lives elsewhere, that used to shadow the real file://
+  // uri and produce a bogus ref (C:\...\wrong-base\clip.mp4), so the http
+  // hook found nothing to read and the model never received the video.
+  const wrongBase = tmpDir()
+  const rightDir = tmpDir()
+  const f = writeFile(rightDir, "Запись 2026-12-16 062945.mp4")
+  const uri =
+    "file://" +
+    f.split(path.sep).join("/").replace(/[^/]+$/, encodeURIComponent(path.basename(f)))
+  const byUri = extractAttachedMedia(
+    { uri, name: "Запись 2026-12-16 062945.mp4" },
+    [wrongBase, rightDir],
+    MAX,
+  )
+  assert.equal(byUri.isMedia, true)
+  assert.equal(byUri.ref?.path, f)
+
+  // A same-named file under bases[0] must not shadow the uri either.
+  writeFile(wrongBase, "Запись 2026-12-16 062945.mp4", "decoy")
+  const stillByUri = extractAttachedMedia(
+    { uri, name: "Запись 2026-12-16 062945.mp4" },
+    [wrongBase, rightDir],
+    MAX,
+  )
+  assert.equal(stillByUri.ref?.path, f)
+
+  // Bare basename (no uri) resolves against every base, not only bases[0].
+  const byName = extractAttachedMedia({ name: path.basename(f) }, [tmpDir(), rightDir], MAX)
+  assert.equal(byName.ref?.path, f)
+
+  // Fail-open: a missing file still reports media with the uri path as ref.
+  const missing = extractAttachedMedia(
+    { uri: "file:///definitely/missing/clip.mp4", name: "clip.mp4" },
+    [wrongBase],
+    MAX,
+  )
+  assert.equal(missing.isMedia, true)
+  assert.match(missing.ref?.path ?? "", /clip\.mp4$/)
 })
 
 test("injectMedia adds video_url for a text mention and dedupes on re-run", async () => {
@@ -116,6 +158,65 @@ test("injectMedia supports .aac audio and skips oversized files fail-open", asyn
   const changed = await injectMedia(big, [dir], [], { maxBytes: 10, enableFfmpeg: false })
   assert.equal(changed, false)
   assert.equal(JSON.stringify(big).includes("video_url"), false)
+})
+
+test("injectMedia recovers video from a bare file part when no @-ref was captured", async () => {
+  // Regression: if OpenCode resolves a bare path (or an @-mention) into an
+  // outgoing file part AFTER the prompt hook ran, the http hook used to
+  // strip that part and inject nothing. The filename in the part must be
+  // enough to recover the file from disk and inject a native video_url.
+  const dir = tmpDir()
+  const f = writeFile(dir, "Запись 2026-12-16 062945.mp4", "mp4-bytes")
+  const body = {
+    messages: [
+      {
+        role: "user",
+        content: [
+          { type: "text", text: "привет, посмотри" },
+          {
+            type: "file",
+            file: { filename: "Запись 2026-12-16 062945.mp4", mime_type: "video/mp4" },
+          },
+        ],
+      },
+    ],
+  }
+  assert.equal(await injectMedia(body, [dir], [], { maxBytes: MAX }), true)
+  const parts = body.messages[0].content
+  assert.equal(parts.some((p) => p.type === "file"), false)
+  assert.equal(parts.filter((p) => p.type === "video_url").length, 1)
+  assert.equal(rawPartMediaRef(body.messages[0].content[0], [dir]), null) // text part: no ref
+
+  const part = {
+    type: "file",
+    file: { filename: "Запись 2026-12-16 062945.mp4", mime_type: "video/mp4" },
+  }
+  assert.deepEqual(rawPartMediaRef(part, [dir]), {
+    path: f,
+    name: "Запись 2026-12-16 062945.mp4",
+    ext: ".mp4",
+  })
+
+  // Inline data: URIs are harvested verbatim, without needing a file on disk.
+  const b64 = Buffer.from("inline-video").toString("base64")
+  const inlineBody = {
+    messages: [
+      {
+        role: "user",
+        content: [
+          { type: "text", text: "смотри" },
+          {
+            type: "file",
+            file: { filename: "nowhere.mp4", file_data: `data:video/mp4;base64,${b64}` },
+          },
+        ],
+      },
+    ],
+  }
+  assert.equal(await injectMedia(inlineBody, [dir], [], { maxBytes: MAX }), true)
+  const inlineParts = inlineBody.messages[0].content
+  assert.equal(inlineParts.filter((p) => p.type === "video_url").length, 1)
+  assert.match(inlineParts[1].video_url.url, /^data:video\/mp4;base64,/)
 })
 
 test("rawPartMediaExt and hasExactPart helpers", () => {

@@ -52,6 +52,38 @@ function providerIDOf(info: any): string | undefined {
   return undefined
 }
 
+/** One-line, capped rendering for debug logs (never dump base64 bodies). */
+function short(value: unknown, max = 180): string {
+  if (typeof value !== "string") return String(value ?? "")
+  const redacted = value.replace(/data:[^;,]*;base64,[A-Za-z0-9+/=]+/g, "data:<base64>")
+  return redacted.length > max ? `${redacted.slice(0, max)}…` : redacted
+}
+
+function describePart(part: any): string {
+  if (!part || typeof part !== "object") return String(part)
+  const f = part.file && typeof part.file === "object" ? part.file : part
+  const bits = [String(part.type ?? "?")]
+  const name = f.filename ?? f.name ?? part.filename
+  if (typeof name === "string") bits.push(`name=${short(name, 80)}`)
+  const mime = f.mime_type ?? f.mime
+  if (typeof mime === "string") bits.push(`mime=${mime}`)
+  const data = [f.file_data, f.data, f.url, part.url].find((v) => typeof v === "string")
+  if (typeof data === "string") bits.push(`data=${short(data, 80)}`)
+  return bits.join(" ")
+}
+
+function lastUserSummary(json: any): string {
+  if (!Array.isArray(json?.messages)) return "no-messages"
+  for (let i = json.messages.length - 1; i >= 0; i--) {
+    const msg = json.messages[i]
+    if (msg?.role !== "user") continue
+    if (typeof msg.content === "string") return `text=${short(msg.content, 240)}`
+    if (Array.isArray(msg.content)) return msg.content.map(describePart).join(" | ")
+    return `content=${String(msg.content)}`
+  }
+  return "no-user-message"
+}
+
 function mapsEqual(a: MediaModelMap, b: MediaModelMap): boolean {
   if (a.size !== b.size) return false
   for (const [k, v] of a) {
@@ -126,7 +158,19 @@ export default Plugin.define({
         } catch {
           providerID = undefined
         }
+        dbg(
+          `prompt hook session=${sessionID} providerID=${providerID ?? "<unknown>"} ` +
+            `files=${files.length} [${files.map(describePart).join(" | ")}] ` +
+            `text=${short(String(event.prompt.text ?? ""), 240)}`,
+        )
+        for (const item of files) {
+          dbg(
+            ` prompt file: name=${short(item?.name, 80)} uri=${short(item?.uri, 160)} ` +
+              `source.uri=${short(item?.source?.uri, 160)} mention.text=${short(item?.mention?.text, 160)}`,
+          )
+        }
         if (providerID && providerID !== "openrouter") {
+          dbg(`prompt hook: skipping capture, provider is not openrouter`)
           pendingBySession.set(sessionID, [])
           return
         }
@@ -141,6 +185,9 @@ export default Plugin.define({
           }
         })
 
+        dbg(
+          `prompt hook captured refs=${refs.length} [${refs.map((r) => r.path ?? r.name).join(", ")}]`,
+        )
         pendingBySession.set(sessionID, refs)
         while (pendingBySession.size > 50) {
           const oldest = pendingBySession.keys().next().value as string | undefined
@@ -169,20 +216,41 @@ export default Plugin.define({
       "http.request",
       async (event) => {
         try {
-          if (event.kind !== "primary") return
           const req = event.request
-          if (!req || req.method !== "POST") return
-          if (!req.url.includes("/chat/completions")) return
+          const attachedEarly = pendingBySession.get(String(event.sessionID)) || []
+          dbg(
+            `http.request kind=${String(event.kind)} method=${String(req?.method)} ` +
+              `url=${short(String(req?.url ?? ""), 240)} ` +
+              `model=${String((event as any).model?.providerID ?? "?")}/${String((event as any).model?.id ?? "?")} ` +
+              `session=${String(event.sessionID)} attached=${attachedEarly.length}`,
+          )
+          if (event.kind !== "primary") {
+            dbg(`http.request: skip, kind is not primary`)
+            return
+          }
+          if (!req || req.method !== "POST") {
+            dbg(`http.request: skip, not a POST request`)
+            return
+          }
+          if (!req.url.includes("/chat/completions")) {
+            dbg(`http.request: skip, url does not contain /chat/completions`)
+            return
+          }
 
           const raw = await req.clone().text()
-          if (!raw) return
+          if (!raw) {
+            dbg(`http.request: skip, empty body`)
+            return
+          }
 
           let json: any
           try {
             json = JSON.parse(raw)
           } catch {
+            dbg(`http.request: skip, body is not JSON`)
             return
           }
+          dbg(`http.request body bytes=${raw.length} lastUser: ${lastUserSummary(json)}`)
 
           const sessionID = String(event.sessionID)
           const attached = pendingBySession.get(sessionID) || []
@@ -205,9 +273,14 @@ export default Plugin.define({
           }
 
           tracker.noteInjected(sessionID, signature)
+          dbg(`http.request: media injected, rewriting request body`)
+          const headers = new Headers(req.headers)
+          // The rewritten body has a different length; a stale content-length
+          // copied from the original request would truncate it upstream.
+          headers.delete("content-length")
           event.request = new Request(req.url, {
             method: req.method,
-            headers: req.headers,
+            headers,
             body: JSON.stringify(json),
           })
         } catch (e) {
@@ -222,8 +295,9 @@ export default Plugin.define({
       "http.response",
       (event) => {
         try {
-          if (event.kind !== "primary") return
           const status = event.response?.status
+          dbg(`http.response kind=${String(event.kind)} status=${String(status)} session=${String(event.sessionID)}`)
+          if (event.kind !== "primary") return
           if (typeof status === "number" && status >= 200 && status < 300) {
             tracker.markDelivered(String(event.sessionID))
           }

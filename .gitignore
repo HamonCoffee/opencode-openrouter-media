@@ -1,0 +1,22 @@
+node_modules/
+dist/
+coverage/
+*.log
+*.tsbuildinfo
+.DS_Store
+.opencode/
+
+# Local media fixtures / user recordings (never commit test media)
+*.mp4
+*.mov
+*.webm
+*.mkv
+*.avi
+*.mpeg
+*.mpg
+*.mp3
+*.wav
+*.ogg
+*.m4a
+*.flac
+*.aac

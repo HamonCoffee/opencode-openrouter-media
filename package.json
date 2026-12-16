@@ -1,0 +1,55 @@
+{
+  "name": "opencode-openrouter-media",
+  "version": "0.1.0",
+  "description": "OpenCode V2 plugin that lets OpenRouter video/audio models perceive media attached via @ or mentioned by filename, by injecting native video_url/input_audio parts in-process.",
+  "license": "MIT",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "keywords": [
+    "opencode",
+    "opencode-plugin",
+    "openrouter",
+    "video",
+    "audio",
+    "multimodal",
+    "ai-agent"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/HamonCoffee/opencode-openrouter-media.git"
+  },
+  "homepage": "https://github.com/HamonCoffee/opencode-openrouter-media#readme",
+  "bugs": {
+    "url": "https://github.com/HamonCoffee/opencode-openrouter-media/issues"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "peerDependencies": {
+    "@opencode/plugin": "^2.5.1"
+  },
+  "devDependencies": {
+    "@opencode/plugin": "2.5.1",
+    "@types/node": "^24.0.0",
+    "typescript": "^5.9.0"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "npm run build && node --test test/media.test.mjs",
+    "prepublishOnly": "npm run typecheck && npm test"
+  }
+}

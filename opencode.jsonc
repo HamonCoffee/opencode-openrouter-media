@@ -1,0 +1,16 @@
+{
+  "$schema": "https://opencode.ai/config.json"
+  // Example project config for opencode-openrouter-media.
+  //
+  // Recommended: install the plugin globally once (see README.md) in
+  // ~/.config/opencode/opencode.jsonc:
+  //
+  //   "plugins": [
+  //     { "package": "opencode-openrouter-media", "options": { "maxBytes": 20971520 } }
+  //   ]
+  //
+  // It then works in every folder, including this repository, with no
+  // per-project configuration and no proxy process to keep running.
+  // Video/audio model capabilities are advertised automatically from
+  // the OpenRouter catalog — no model list to maintain here.
+}

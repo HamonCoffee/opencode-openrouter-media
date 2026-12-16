@@ -63,24 +63,8 @@ directly — no frame sampling, no intermediary retelling, no extra process.
 
 ### Installation
 
-Add the plugin **once** to your global OpenCode config —
-`~/.config/opencode/opencode.jsonc` on Linux/macOS,
-`%USERPROFILE%\.config\opencode\opencode.jsonc` on Windows:
-
-```jsonc
-{
-  "$schema": "https://opencode.ai/config.json",
-  "plugins": [
-    { "package": "opencode-openrouter-media", "options": { "maxBytes": 20971520 } }
-  ]
-}
-```
-
-Then reload/restart OpenCode and select any OpenRouter model that accepts
-video or audio input via `/models` (the plugin advertises those inputs
-automatically).
-
-**From local sources** (for development or offline use):
+Install **from GitHub** (recommended for now — the npm package is not
+published yet):
 
 ```bash
 git clone https://github.com/HamonCoffee/opencode-openrouter-media.git
@@ -89,11 +73,31 @@ npm install
 npm run build
 ```
 
+Then add the plugin **once** to your global OpenCode config —
+`~/.config/opencode/opencode.jsonc` on Linux/macOS,
+`%USERPROFILE%\.config\opencode\opencode.jsonc` on Windows — pointing at
+your local clone:
+
 ```jsonc
 {
   "$schema": "https://opencode.ai/config.json",
   "plugins": [
-    { "package": "file:///path/to/opencode-openrouter-media" }
+    { "package": "file:///path/to/opencode-openrouter-media", "options": { "maxBytes": 20971520 } }
+  ]
+}
+```
+
+Then reload/restart OpenCode and select any OpenRouter model that accepts
+video or audio input via `/models` (the plugin advertises those inputs
+automatically).
+
+**npm (coming soon):** once published, a one-liner will be enough:
+
+```jsonc
+{
+  "$schema": "https://opencode.ai/config.json",
+  "plugins": [
+    { "package": "opencode-openrouter-media", "options": { "maxBytes": 20971520 } }
   ]
 }
 ```
@@ -175,6 +179,33 @@ npm run build
 npm test
 ```
 
+### The vibe-coding origin story
+
+Confession time: this plugin was **100% vibe-coded** — written entirely
+inside OpenCode itself by **Meta: Muse Ember 1.1**
+(`meta/muse-ember-1.1:free` via OpenRouter), prompted by a gloriously lazy
+but extremely optimization-minded developer whose one burning desire was
+to throw video files straight into free multimodal neural nets inside
+OpenCode, so he could vibe code even harder, even faster, and with zero
+kludges in between. 😎😎😎
+
+Yes, that means the model literally wrote a plugin so that it could watch
+videos **itself** — meta-recursion, but make it useful: after the first
+successful test, the agent could finally *see* the screen recording it had
+just been asked to fix, hear its audio track, and stop guessing from
+frame thumbnails like a tourist reading a postcard.
+
+### Contributors & Credits
+
+- **[`@HamonCoffee`](https://github.com/HamonCoffee)** — author and human
+  supervisor of the vibe-coding session (supplied the laziness, the video
+  files, and most of the requirements).
+- **[OpenCode](https://github.com/anomalyco/opencode)** — the agentic
+  harness in which all of this was built, tested, iterated and shipped.
+- **Meta: Muse Ember 1.1** (`meta/muse-ember-1.1:free` via OpenRouter) —
+  the AI model that wrote this plugin for itself: hook interception and
+  all, so it could watch videos and lay out code with its own eyes.
+
 ## Русский
 
 ### Зачем нужен этот плагин
@@ -227,24 +258,8 @@ OpenCode (кадры/блобы) и подмешивает нативные бл
 
 ### Установка
 
-Добавьте плагин **один раз** в глобальный конфиг OpenCode —
-`~/.config/opencode/opencode.jsonc` в Linux/macOS,
-`%USERPROFILE%\.config\opencode\opencode.jsonc` в Windows:
-
-```jsonc
-{
-  "$schema": "https://opencode.ai/config.json",
-  "plugins": [
-    { "package": "opencode-openrouter-media", "options": { "maxBytes": 20971520 } }
-  ]
-}
-```
-
-Затем перезагрузите/перезапустите OpenCode и выберите через `/models`
-любую модель OpenRouter, принимающую видео или аудио (плагин сам
-проставит ей эти входы).
-
-**Из локальных исходников** (для разработки или офлайн-использования):
+Устанавливайте **с GitHub** (рекомендуемый способ на сейчас — npm-пакет
+пока не опубликован):
 
 ```bash
 git clone https://github.com/HamonCoffee/opencode-openrouter-media.git
@@ -253,11 +268,31 @@ npm install
 npm run build
 ```
 
+Затем добавьте плагин **один раз** в глобальный конфиг OpenCode —
+`~/.config/opencode/opencode.jsonc` в Linux/macOS,
+`%USERPROFILE%\.config\opencode\opencode.jsonc` в Windows, — указав путь
+к вашему локальному клону:
+
 ```jsonc
 {
   "$schema": "https://opencode.ai/config.json",
   "plugins": [
-    { "package": "file:///path/to/opencode-openrouter-media" }
+    { "package": "file:///path/to/opencode-openrouter-media", "options": { "maxBytes": 20971520 } }
+  ]
+}
+```
+
+Затем перезагрузите/перезапустите OpenCode и выберите через `/models`
+любую модель OpenRouter, принимающую видео или аудио (плагин сам
+проставит ей эти входы).
+
+**npm (скоро):** после публикации хватит одной строки:
+
+```jsonc
+{
+  "$schema": "https://opencode.ai/config.json",
+  "plugins": [
+    { "package": "opencode-openrouter-media", "options": { "maxBytes": 20971520 } }
   ]
 }
 ```
@@ -338,3 +373,30 @@ npm run typecheck
 npm run build
 npm test
 ```
+
+### История создания: чистый вайбкодинг
+
+Честное признание: этот проект был создан **полностью вайбкодом**
+(100% vibe-coded) — целиком внутри самого **OpenCode**, моделью
+**Meta: Muse Ember 1.1** (`meta/muse-ember-1.1:free` через OpenRouter).
+Всё началось с ленивого, но очень крутого и заточенного на оптимизацию
+разработчика, который хотел одного: кидать видеофайлы напрямую бесплатным
+мультимодальным нейронкам прямо в OpenCode, чтобы вайбкодить ещё мощнее
+и быстрее — и вообще без лишних костылей 😎😎😎
+
+Да, это значит, что модель буквально написала себе плагин, чтобы смотреть
+видео **самой**: мета-рекурсия, но с пользой. После первого успешного
+теста агент наконец-то мог *видеть* скринкаст, который его просили
+починить, слышать его звуковую дорожку и перестать гадать по кадрам-миниатюрам,
+как турист по открыткам.
+
+### Участники и благодарности (Contributors & Credits)
+
+- **[`@HamonCoffee`](https://github.com/HamonCoffee)** — автор и человек-супервизор
+  вайбкодинговой сессии (поставил лень, видеофайлы и большую часть требований).
+- **[OpenCode](https://github.com/anomalyco/opencode)** — агентный харнесс,
+  в котором всё это собиралось, тестировалось, итерировалось и выпускалось.
+- **Meta: Muse Ember 1.1** (`meta/muse-ember-1.1:free` через OpenRouter) —
+  ИИ-модель, которая сама себе написала этот плагин для просмотра видео
+  и вёрстки: с перехватом хуков и всем остальным, чтобы смотреть видео
+  своими глазами.
